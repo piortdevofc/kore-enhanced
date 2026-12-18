@@ -1,0 +1,14 @@
+{
+  "id": "lite-mode",
+  "name": "Modo Lite (PC fraco)",
+  "version": "1.0.0",
+  "author": "local",
+  "description": "Desliga os efeitos caros (backdrop-filter, blur animado, animacoes de paint) mantendo a animacao de 'trabalhando'. Botao de alternar no canto inferior direito; estado salvo no navegador.",
+  "category": "appearance",
+  "entry_js": "index.js",
+  "entry_css": "style.css",
+  "permissions": [
+    "ui.inject",
+    "storage.read"
+  ]
+}

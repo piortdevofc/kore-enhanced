@@ -1,0 +1,13 @@
+{
+  "id": "shell-visual",
+  "name": "Shell -> Arquivos & Passos",
+  "version": "1.0.0",
+  "author": "local",
+  "description": "Troca o dump massivo de shell por um card com os arquivos criados/alterados e a explicacao de cada passo. A saida completa continua disponivel num toggle.",
+  "category": "appearance",
+  "entry_js": "index.js",
+  "entry_css": "style.css",
+  "permissions": [
+    "ui.inject"
+  ]
+}

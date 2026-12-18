@@ -1,0 +1,138 @@
+/* shell-visual: card de arquivos + passos no lugar do dump de shell */
+
+.ksv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--v2-border-border-base, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-02, rgba(128, 128, 128, 0.06));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ksv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ksv-title {
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.ksv-toggle {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.ksv-toggle:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.ksv-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ksv-file {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--v2-border-border-base, rgba(128, 128, 128, 0.3));
+  border-radius: 999px;
+  font-family: var(--v2-font-family-code, ui-monospace, monospace);
+  background: var(--v2-background-bg-base, transparent);
+}
+
+.ksv-file code {
+  font-size: 12px;
+}
+
+.ksv-dir {
+  opacity: 0.5;
+  font-size: 10px;
+}
+
+.ksv-badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.ksv-file[data-action="created"] .ksv-badge {
+  color: var(--v2-state-fg-success, #3fb950);
+  opacity: 1;
+}
+.ksv-file[data-action="modified"] .ksv-badge {
+  color: var(--v2-state-fg-warning, #d29922);
+  opacity: 1;
+}
+
+.ksv-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ksv-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+}
+
+.ksv-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.18);
+  font-size: 10px;
+}
+
+.ksv-step-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ksv-step-body code {
+  font-family: var(--v2-font-family-code, ui-monospace, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55ch;
+}
+
+.ksv-step-body span {
+  opacity: 0.6;
+}
+
+/* saida bruta recolhida por padrao */
+[data-component="bash-output"][data-ksv-raw="collapsed"] [data-slot="bash-result"] {
+  max-height: 110px;
+  overflow: hidden;
+}

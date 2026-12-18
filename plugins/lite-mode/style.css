@@ -1,0 +1,78 @@
+/* lite-mode: corta efeitos caros mantendo a animacao de "trabalhando" (text-shimmer usa transform/opacity) */
+
+html[data-kore-lite="true"] [data-kore-lite-toggle] {
+  background: var(--v2-state-bg-success, #1f6f3f) !important;
+  color: #fff !important;
+}
+
+[data-kore-lite-toggle] {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483646;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: rgba(30, 30, 30, 0.72);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+[data-kore-lite-toggle]:hover {
+  opacity: 1;
+}
+
+/* 1. todo backdrop-filter (vidro) - maior custo no renderer sem GPU */
+html[data-kore-lite="true"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 2. blurs decorativos em superficies/fundos */
+html[data-kore-lite="true"] :is(
+    [class*="kore-bg"],
+    [class*="creator-card"],
+    [class*="plugin-host"],
+    [class*="voice-room"],
+    [class*="home-panel"],
+    [class*="titlebar"]
+  ) {
+  filter: none !important;
+}
+
+/* 3. transicoes de blur em titulos/contadores de ferramenta e compactacao */
+html[data-kore-lite="true"] :is(
+    [data-slot="tool-status-active"],
+    [data-slot="tool-status-done"],
+    [data-slot="tool-count-summary-empty"],
+    [data-slot="tool-count-summary-item"],
+    [data-slot="tool-count-summary-prefix"],
+    [data-slot="tool-count-label-suffix"],
+    [data-slot="session-compaction-running"],
+    [data-slot="session-compaction-done"],
+    [data-slot="session-compaction-glint-ending"]
+  ) {
+  filter: none !important;
+  transition-property: opacity, transform !important;
+}
+
+/* 4. animacoes infinitas de paint (background-position / mask-position) */
+html[data-kore-lite="true"] :is(
+    [class*="skeleton"],
+    [class*="wordmark"] [class*="shimmer"],
+    [class*="ksb-rail"]::before,
+    [class*="kore-sidebar"]::before
+  ) {
+  animation: none !important;
+}
+
+/* 5. thumb da scrollbar sem blur (repinta durante o scroll) */
+html[data-kore-lite="true"] .scroll-view__thumb::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* NAO tocar em text-shimmer: o sweep e transform/opacity e e a animacao de "trabalhando" */
