@@ -199,8 +199,15 @@ def _resolve(provider_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | 
     block = configured.get(provider_id) or registry.get(provider_id)
     if not isinstance(block, dict):
         return None, None
+    block = copy.deepcopy(block)
+    # Env key fills in only when the block has none, so a user key always wins.
+    env_key = _env_key(provider_id)
+    settings = _settings(block)
+    if env_key and not str(settings.get("apiKey") or "").strip():
+        settings["apiKey"] = env_key
+        block["settings"] = settings
     default_key = str(_settings(registry.get(provider_id) or {}).get("apiKey") or "")
-    return copy.deepcopy(block), {"default_key": default_key}
+    return block, {"default_key": default_key}
 
 
 def _upsert(provider_id: str, block: dict[str, Any]) -> dict[str, Any]:

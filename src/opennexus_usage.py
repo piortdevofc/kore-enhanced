@@ -15,9 +15,12 @@ import time
 from pathlib import Path
 
 _CACHE_LOCK = threading.Lock()
+_COMPUTE_LOCK = threading.Lock()
 _CACHE_TS = 0.0
 _CACHE_DATA: dict | None = None
+_CACHE_SIG: tuple[str, int, float] | None = None
 _CACHE_TTL = 15.0
+_REFRESHING = False
 
 
 def _find_db() -> Path | None:
@@ -305,13 +308,116 @@ def _compute() -> dict:
 
 
 def stats(force: bool = False) -> dict:
-    global _CACHE_TS, _CACHE_DATA
-    now = time.monotonic()
+    """Cached usage stats.
+
+    - Cache keyed by the DB signature (path, size, mtime), so a new message invalidates it.
+    - Stale results are served immediately while a single background refresh recomputes
+      (a cold full scan measured ~28 s on a large DB; the profile must never block on it).
+    - On SQLite contention the last good result is kept instead of returning zeros.
+    """
+    global _CACHE_TS, _CACHE_DATA, _CACHE_SIG
+    sig = _db_signature()
     with _CACHE_LOCK:
-        if not force and _CACHE_DATA is not None and (now - _CACHE_TS) < _CACHE_TTL:
+        if _CACHE_DATA is None and sig is not None:
+            cached = _load_disk_cache(sig)
+            if cached is not None:
+                _CACHE_DATA = cached
+                _CACHE_SIG = sig
+                _CACHE_TS = 0.0  # stale de propósito: revalida em background
+        have = _CACHE_DATA is not None and _CACHE_SIG == sig
+        fresh = have and (time.monotonic() - _CACHE_TS) < _CACHE_TTL
+        if have:
+            if force or not fresh:
+                _refresh_async(sig)
             return _CACHE_DATA
-    data = _compute()
-    with _CACHE_LOCK:
-        _CACHE_TS = now
-        _CACHE_DATA = data
+
+    with _COMPUTE_LOCK:
+        with _CACHE_LOCK:
+            # Double-check: outra thread pode ter computado enquanto esperávamos o lock.
+            if (
+                _CACHE_DATA is not None
+                and _CACHE_SIG == sig
+                and not force
+                and (time.monotonic() - _CACHE_TS) < _CACHE_TTL
+            ):
+                return _CACHE_DATA
+        data = _compute()
+        if not data.get('available') and str(data.get('note') or '').startswith('Leitura temporariamente'):
+            with _CACHE_LOCK:
+                if _CACHE_DATA is not None:
+                    return _CACHE_DATA  # contenção do banco: mantém o último resultado bom
+        with _CACHE_LOCK:
+            # Timestamp DEPOIS do cálculo: um compute mais lento que o TTL não invalida a si mesmo.
+            _CACHE_TS = time.monotonic()
+            _CACHE_DATA = data
+            _CACHE_SIG = sig
+    _write_disk_cache(sig, data)
     return data
+
+
+def _db_signature() -> tuple[str, int, float] | None:
+    db = _find_db()
+    if not db:
+        return None
+    try:
+        st = db.stat()
+    except OSError:
+        return None
+    return (str(db), int(st.st_size), float(st.st_mtime))
+
+
+def _cache_file() -> Path:
+    base = Path(os.environ.get('LOCALAPPDATA') or (Path.home() / '.local' / 'share'))
+    if os.name != 'nt':
+        base = Path(os.environ.get('XDG_DATA_HOME') or (Path.home() / '.local' / 'share'))
+    return base / 'Kore' / 'cache' / 'usage_stats.json'
+
+
+def _load_disk_cache(sig: tuple[str, int, float]) -> dict | None:
+    try:
+        raw = json.loads(_cache_file().read_text(encoding='utf-8'))
+        if isinstance(raw, dict) and tuple(raw.get('sig') or ()) == sig and isinstance(raw.get('data'), dict):
+            return raw['data']
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _write_disk_cache(sig: tuple[str, int, float] | None, data: dict) -> None:
+    if sig is None:
+        return
+    try:
+        path = _cache_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + '.tmp')
+        tmp.write_text(json.dumps({'sig': list(sig), 'data': data}, ensure_ascii=False), encoding='utf-8')
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _refresh_async(sig: tuple[str, int, float] | None) -> None:
+    """Recomputa o cache em uma única thread de fundo (single-flight)."""
+    global _REFRESHING
+    with _CACHE_LOCK:
+        if _REFRESHING:
+            return
+        _REFRESHING = True
+
+    def _run() -> None:
+        global _REFRESHING, _CACHE_TS, _CACHE_DATA, _CACHE_SIG
+        try:
+            with _COMPUTE_LOCK:
+                data = _compute()
+                if not data.get('available') and str(data.get('note') or '').startswith('Leitura temporariamente'):
+                    return
+                with _CACHE_LOCK:
+                    _CACHE_TS = time.monotonic()
+                    _CACHE_DATA = data
+                    _CACHE_SIG = sig
+                _write_disk_cache(sig, data)
+        finally:
+            with _CACHE_LOCK:
+                _REFRESHING = False
+
+    threading.Thread(target=_run, name='kore-usage-refresh', daemon=True).start()

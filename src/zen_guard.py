@@ -1447,11 +1447,11 @@ def _rotate(
                     if getattr(warp_aether, "_RUNTIME_BLOCKED", False):
                         break
                     continue
-                bump_egress_epoch()
                 after_ae = trace_service_proxy(timeout=8.0) if proxy_up else {}
                 new_ae_ip = str(after_ae.get("ip", "") or ae_res.get("ip", "") or "")
                 new_ae_buck = normalize_v6_64(new_ae_ip) if ":" in new_ae_ip else new_ae_ip
                 if new_ae_ip and (not old_ae_buck or new_ae_buck != old_ae_buck):
+                    bump_egress_epoch()
                     state["last_hop"] = now
                     state["last_ok_hop"] = time.time()
                     state["hops"] = int(state.get("hops", 0) or 0) + 1

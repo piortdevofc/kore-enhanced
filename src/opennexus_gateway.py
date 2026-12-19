@@ -1157,8 +1157,10 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
         plan = _build_attempt_plan(prepared, settings, endpoint=endpoint)
         if not plan:
-            # No candidates available (all in cooldown). Clear stale cooldowns, trigger
-            # internal egress rotation, and replan so the request can continue now.
+            # No candidates available (all in cooldown). Clear stale cooldowns so the next
+            # request can use them, trigger internal egress rotation (runs async), and answer
+            # with an honest 429 + Retry-After instead of retrying against the same burned
+            # egress before the rotation has actually happened.
             try:
                 clear_cooldowns()
             except Exception:
@@ -1167,24 +1169,22 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 _trigger_internal_rotation("quota:all_cooldown")
             except Exception:
                 pass
-            plan = _build_attempt_plan(prepared, settings, endpoint=endpoint)
-            if not plan:
-                retry_ms = min(_min_cooldown_remaining_ms(), 3000)
-                retry_s = max(1, int((retry_ms + 999) // 1000))
-                with _LOCK:
-                    _STATS["errors"] += 1
-                    _STATS["last_status"] = 429
-                return self._send_json(
-                    429,
-                    {
-                        "error": {
-                            "message": "All candidate models are currently in cooldown.",
-                            "type": "rate_limit_error",
-                            "retry_after_ms": retry_ms,
-                        }
-                    },
-                    extra_headers={"Retry-After": str(retry_s)},
-                )
+            retry_ms = max(1000, min(_min_cooldown_remaining_ms(), 3000))
+            retry_s = max(1, int((retry_ms + 999) // 1000))
+            with _LOCK:
+                _STATS["errors"] += 1
+                _STATS["last_status"] = 429
+            return self._send_json(
+                429,
+                {
+                    "error": {
+                        "message": "All candidate models are currently in cooldown.",
+                        "type": "rate_limit_error",
+                        "retry_after_ms": retry_ms,
+                    }
+                },
+                extra_headers={"Retry-After": str(retry_s)},
+            )
 
         # Fail-closed: when egress is expected, hold until the tunnel validates (up to wait_egress_s).
         # Never leak through the residential IP unless gateway_allow_direct=true.
@@ -1412,6 +1412,22 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                             for sse_chunk in _json_to_sse_chunks(full, step["model"]):
                                 self.wfile.write(sse_chunk)
                                 self.wfile.flush()
+                    except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as exc:
+                        # Socket dropped mid-stream: client fechou a aba ou o upstream resetou.
+                        # Nada mais pode ser enviado (headers ja sairam); so fecha e registra.
+                        _log(
+                            f"attempt {attempt_num} ({cd_key}) connection dropped mid-stream: "
+                            f"{type(exc).__name__}: {exc}"
+                        )
+                        with _LOCK:
+                            _STATS["errors"] += 1
+                    except Exception as exc:  # noqa: BLE001 - upstream morreu no meio do stream
+                        _log(
+                            f"attempt {attempt_num} ({cd_key}) upstream stream reset: "
+                            f"{type(exc).__name__}: {exc}"
+                        )
+                        with _LOCK:
+                            _STATS["errors"] += 1
                     finally:
                         resp.close()
                     return

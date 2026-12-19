@@ -180,29 +180,38 @@ def daemon_token(create: bool = True) -> str:
         return tok
 
 
+def _read_settings_file() -> dict[str, Any]:
+    """Raw settings file contents (known and unknown keys), best effort."""
+    try:
+        if SETTINGS_FILE.is_file() and SETTINGS_FILE.stat().st_size <= 65536:
+            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
 def load_settings() -> dict[str, Any]:
     with _CFG_LOCK:
         merged = dict(DEFAULT_SETTINGS)
-        try:
-            if SETTINGS_FILE.is_file() and SETTINGS_FILE.stat().st_size <= 65536:
-                raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    for k, v in raw.items():
-                        if k in DEFAULT_SETTINGS:
-                            merged[k] = v
-        except (OSError, ValueError):
-            pass
+        for k, v in _read_settings_file().items():
+            if k in DEFAULT_SETTINGS:
+                merged[k] = v
         return merged
 
 
 def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
     with _CFG_LOCK:
-        cur = load_settings()
-        for k, v in (patch or {}).items():
-            if k in DEFAULT_SETTINGS:
-                cur[k] = v
-        atomic_write_json(SETTINGS_FILE, cur)
-        return cur
+        # Keys outside DEFAULT_SETTINGS (plugin/future config) are preserved on disk instead of dropped.
+        stored = _read_settings_file()
+        merged = dict(DEFAULT_SETTINGS)
+        merged.update({k: v for k, v in stored.items() if k in DEFAULT_SETTINGS})
+        merged.update({k: v for k, v in (patch or {}).items() if k in DEFAULT_SETTINGS})
+        out = dict(stored)
+        out.update(merged)
+        atomic_write_json(SETTINGS_FILE, out)
+        return merged
 
 
 def load_app_settings() -> dict[str, Any]:
@@ -226,8 +235,6 @@ def load_app_settings() -> dict[str, Any]:
     # Safety: rotation must not be silently disabled by missing/invalid/off value.
     mode = str(merged.get("quota_recovery") or "").strip().lower()
     if mode not in ("rotate", "wait"):
-        merged["quota_recovery"] = "rotate"
-    elif mode == "off":
         merged["quota_recovery"] = "rotate"
     if not isinstance(merged.get("account_pool"), bool):
         merged["account_pool"] = bool(DEFAULT_APP_SETTINGS.get("account_pool", True))
@@ -264,8 +271,6 @@ def ensure_app_settings_defaults(*, preserve_existing: bool = True) -> dict[str,
 
         mode = str(merged.get("quota_recovery") or "").strip().lower()
         if mode not in ("rotate", "wait"):
-            merged["quota_recovery"] = "rotate"
-        elif mode == "off":
             merged["quota_recovery"] = "rotate"
         if not isinstance(merged.get("account_pool"), bool):
             merged["account_pool"] = bool(DEFAULT_APP_SETTINGS.get("account_pool", True))
