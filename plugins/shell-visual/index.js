@@ -9,10 +9,12 @@
     "py|js|ts|tsx|jsx|mjs|cjs|json|md|txt|css|scss|html|ps1|sh|bat|cmd|go|rs|java|c|h|cpp|hpp|yaml|yml|toml|sql|ini|cfg|xml|vue|svelte|php|rb|lua|kt|swift|cs|csv|log|env";
   const FILE_RE = new RegExp("((?:[A-Za-z]:)?[^\\s'\"`<>|;&]*[\\w.\\-]+\\.(?:" + EXT + "))\\b", "g");
 
-  const stripAnsi = (s) =>
-    String(s || "")
-      .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
-      .replace(/\r\n?/g, "\n");
+  const stripAnsi = (s) => {
+    let t = String(s || "");
+    if (t.indexOf("\x1b") !== -1) t = t.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, "");
+    if (t.indexOf("\r") !== -1) t = t.replace(/\r\n?/g, "\n");
+    return t;
+  };
 
   function cleanPath(raw) {
     let p = String(raw || "").trim().replace(/^[`'"]+|[`'"]+$/g, "");
@@ -117,20 +119,24 @@
       if (path) found.push({ path, action });
     };
     let m;
+    const quoted = [...seg.matchAll(/"[^"]*"|'[^']*'|`[^`]*`/g)].map((q) => [q.index, q.index + q[0].length]);
+    const inQuote = (i) => quoted.some(([a, b]) => i > a && i < b);
     const redirect = /(?:^|[^0-9&])?>{1,2}\|?\s*("[^"]+"|'[^']+'|[^\s;&|<>]+)/g;
     while ((m = redirect.exec(seg))) {
+      if (inQuote(m.index + m[0].indexOf(">"))) continue;
       const target = m[1].replace(/^["']|["']$/g, "");
-      if (/^\/dev\/null$|^NUL$|^&[12]$|^con$/i.test(target)) continue;
-      add(target, />>\s*$|>>/.test(m[0]) ? "modified" : "created");
+      if (/^\/dev\/null$|^NUL$|^\$null$|^&[12]$|^con$/i.test(target)) continue;
+      add(target, />>/.test(m[0]) ? "modified" : "created");
     }
     const tee = /\btee\s+(?:-a\s+)?("[^"]+"|'[^']+'|[^\s;&|]+)/g;
     while ((m = tee.exec(seg))) add(m[1], /-a/.test(m[0]) ? "modified" : "modified");
+    const splitArgs = (s) => (s.match(/"[^"]*"|'[^']*'|[^\s]+/g) || []).map((t) => t.replace(/^["']|["']$/g, ""));
     const touch = /\btouch\s+([^;&|]+)/g;
     while ((m = touch.exec(seg)))
-      for (const p of m[1].trim().split(/\s+/)) add(p, "created");
+      for (const p of splitArgs(m[1])) add(p, "created");
     const mkdir = /\bmkdir\s+(?:-[a-zA-Z]+\s+)*([^;&|]+)/g;
     while ((m = mkdir.exec(seg)))
-      for (const p of m[1].trim().split(/\s+/)) add(p, "created");
+      for (const p of splitArgs(m[1])) add(p, "created");
     const sedInPlace = /\b(?:sed|perl)\s+-[a-zA-Z]*i[a-zA-Z]*\b[^;&|]*?\s([^\s;&|]+)\s*$/g;
     while ((m = sedInPlace.exec(seg))) add(m[1], "modified");
     const curlOut = /\b(?:curl|wget)\b[^;&|]*?\s(?:-o|-O|--output|-OutFile)\s+("[^"]+"|'[^']+'|[^\s;&|]+)/g;
@@ -199,6 +205,7 @@
         }
       }
       if (matched) continue;
+      if (line.indexOf(".") === -1) continue; // FILE_RE exige ponto
       for (const m of line.matchAll(FILE_RE)) {
         const path = cleanPath(m[1]);
         if (path) out.push({ path, action: "changed" });
@@ -246,13 +253,16 @@
   window.__ksvDerive = derive;
 
   // ===================== parte DOM =====================
-  if (window.__ksvStarted) return;
+  if (window.__ksvStarted && window.__ksvStop) window.__ksvStop();
   window.__ksvStarted = true;
 
   const CARD_ATTR = "data-ksv-card";
   const RAW_ATTR = "data-ksv-raw";
   const SIG_ATTR = "data-ksv-sig";
   const SELECTOR = '[data-component="bash-output"][data-variant="shell"]';
+  const cardOf = new WeakMap();
+  let uid = 0;
+  let observer;
 
   const hash = (s) => {
     let h = 5381;
@@ -274,8 +284,10 @@
     head.append(title, toggle);
     const files = document.createElement("ul");
     files.className = "ksv-files";
+    files.setAttribute("aria-label", "arquivos");
     const steps = document.createElement("ol");
     steps.className = "ksv-steps";
+    steps.setAttribute("aria-label", "passos");
     card.append(head, files, steps);
     return card;
   }
@@ -330,6 +342,8 @@
     const collapsed = raw.getAttribute(RAW_ATTR) !== "open";
     toggle.textContent = collapsed ? "ver saida completa" : "recolher saida";
     toggle.setAttribute("aria-expanded", String(!collapsed));
+    if (!raw.id) raw.id = "ksv-raw-" + ++uid;
+    toggle.setAttribute("aria-controls", raw.id);
     toggle.onclick = () => {
       raw.setAttribute(RAW_ATTR, collapsed ? "open" : "collapsed");
       renderCard(card, activity, raw);
@@ -337,41 +351,53 @@
   }
 
   function processElement(el) {
-    const cmdNode = el.querySelector('[data-slot="bash-command"] code');
-    const outNode = el.querySelector('[data-slot="bash-result"] code');
-    if (!cmdNode && !outNode) return;
-    const command = cmdNode ? cmdNode.textContent || "" : "";
-    const output = stripAnsi(outNode ? outNode.textContent || "" : "");
+    const cmdNodes = el.querySelectorAll('[data-slot="bash-command"] code');
+    const outNodes = el.querySelectorAll('[data-slot="bash-result"] code');
+    if (!cmdNodes.length && !outNodes.length) return;
+    const command = [...cmdNodes].map((n) => n.textContent || "").join("\n");
+    const rawOut = [...outNodes].map((n) => n.textContent || "").join("\n");
+    const output = stripAnsi(rawOut.length > MAX_PARSE ? rawOut.slice(0, MAX_PARSE) : rawOut);
     const sig = command.length + ":" + output.length + ":" + hash(command + "\u0000" + output);
     if (el.getAttribute(SIG_ATTR) === sig) return;
     const activity = derive(command, output);
     const outLines = output ? output.split("\n").length : 0;
     if (!activity.totalFiles && outLines <= 12) {
-      el.removeAttribute(SIG_ATTR);
+      el.setAttribute(SIG_ATTR, sig);
+      el.removeAttribute(RAW_ATTR); // sem card nao ha toggle: libera a saida
       const prev = el.previousElementSibling;
       if (prev && prev.hasAttribute(CARD_ATTR)) prev.remove();
       return;
     }
     el.setAttribute(SIG_ATTR, sig);
     if (!el.hasAttribute(RAW_ATTR)) el.setAttribute(RAW_ATTR, "collapsed");
-    let card = el.previousElementSibling;
-    if (!card || !card.hasAttribute(CARD_ATTR)) {
+    let card = cardOf.get(el);
+    if (!card || !card.isConnected || card.nextElementSibling !== el) {
+      if (card && card.isConnected) card.remove();
       card = buildCard();
+      cardOf.set(el, card);
       el.parentNode.insertBefore(card, el);
     }
     renderCard(card, activity, el);
   }
 
+  const pending = new Set();
   let scheduled = false;
   function scan() {
     scheduled = false;
-    const nodes = document.querySelectorAll(SELECTOR);
+    for (const card of document.querySelectorAll("[" + CARD_ATTR + "]")) {
+      const el = card.nextElementSibling;
+      if (!el || !el.matches(SELECTOR) || cardOf.get(el) !== card) card.remove();
+    }
+    const queue = pending.size ? [...pending] : [...document.querySelectorAll(SELECTOR)];
+    pending.clear();
     let n = 0;
-    for (const el of nodes) {
+    for (const el of queue) {
       if (n++ >= 40) break;
       try {
         processElement(el);
-      } catch (e) {}
+      } catch (e) {
+        el.removeAttribute(SIG_ATTR);
+      }
     }
   }
   function schedule() {
@@ -381,12 +407,34 @@
   }
 
   const start = () => {
-    new MutationObserver(schedule).observe(document.documentElement, {
+    observer = new MutationObserver((records) => {
+      for (const r of records) {
+        const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        const el = t && t.closest ? t.closest(SELECTOR) : null;
+        if (el) pending.add(el);
+        else if (r.removedNodes && r.removedNodes.length) schedule();
+        if (r.addedNodes && r.addedNodes.length) {
+          for (const node of r.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches && node.matches(SELECTOR)) pending.add(node);
+            else if (node.querySelector) {
+              const hit = node.querySelector(SELECTOR);
+              if (hit) pending.add(hit);
+            }
+          }
+        }
+      }
+      if (pending.size) schedule();
+    });
+    observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
       characterData: true,
     });
     schedule();
+  };
+  window.__ksvStop = () => {
+    if (observer) observer.disconnect();
   };
   if (document.documentElement) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
