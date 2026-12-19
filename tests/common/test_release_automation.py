@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -135,3 +136,25 @@ def test_requires_successful_json_diagnostic_of_the_expected_binary(changes):
     report.update(changes)
     with pytest.raises(ValueError):
         verify_diagnostic("runtime output\n" + json.dumps(report), "2.3.4")
+
+
+def test_repository_version_sources_agree_with_kore_common():
+    """flake.nix, version_info.txt e latest.json devem acompanhar kore_common.VERSION."""
+    common = (ROOT / "src/kore_common.py").read_text(encoding="utf-8")
+    match = re.search(r'^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$', common, re.MULTILINE)
+    assert match, "VERSION ausente em src/kore_common.py"
+    version = match.group(1)
+    tuple_version = ", ".join(version.split("."))
+
+    latest = json.loads((ROOT / "latest.json").read_text(encoding="utf-8"))
+    assert latest["version"] == version
+
+    flake = (ROOT / "flake.nix").read_text(encoding="utf-8")
+    assert f'version = "{version}";' in flake
+    assert f'--subst-var-by version "{version}"' in flake
+
+    resource = (ROOT / "packaging/windows/version_info.txt").read_text(encoding="utf-8")
+    assert f"filevers=({tuple_version}, 0)" in resource
+    assert f"prodvers=({tuple_version}, 0)" in resource
+    assert f"u'FileVersion', u'{version}.0'" in resource
+    assert f"u'ProductVersion', u'{version}.0'" in resource

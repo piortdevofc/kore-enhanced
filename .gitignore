@@ -1,7 +1,7 @@
 ﻿# dependencies
 **/node_modules/
 
-# saidas de build (o usuario pediu tudo menos dist)
+# saidas de build
 /dist/
 **/dist/
 **/dist-kore/
@@ -22,3 +22,12 @@
 
 # binario acima do limite de 100 MB por arquivo do GitHub
 Opencode/opencode-dev/packages/desktop/resources/workflows/engine.zip
+
+# segredos locais / ambientes virtuais
+.env
+.env.*
+*.key
+*.pem
+credentials*
+.venv/
+venv/

@@ -25,9 +25,24 @@ $Sha = (Get-FileHash -Algorithm SHA256 -Path $ZipPath).Hash.ToLowerInvariant()
 $Tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
 $CleanVer = $Version.TrimStart("v", "V")
 
+# O CI publica o instalador KoreSetup-<versao>-x64.exe; o ZIP só existe se anexado manualmente.
+# O manifest precisa apontar para um asset que realmente exista na release.
+$Installer = Join-Path $Root "dist\KoreSetup.exe"
+if (Test-Path $Installer) {
+  $AssetName = "KoreSetup-$CleanVer-x64.exe"
+  $Sha = (Get-FileHash -Algorithm SHA256 -Path $Installer).Hash.ToLowerInvariant()
+} else {
+  $AssetName = $ZipName
+  Write-Warning "dist\KoreSetup.exe nao encontrado: o manifest apontara para $ZipName. Anexe o ZIP na release ou rode build_kore.ps1 para gerar o instalador."
+}
+
+# Use o repositorio do fork (origin), nunca o upstream.
+$RepoUrl = ((git remote get-url origin) -replace '\.git$', '')
+if (-not $RepoUrl) { $RepoUrl = "https://github.com/piortdevofc/kore-enhanced" }
+
 $Manifest = [ordered]@{
   version = $CleanVer
-  url     = "https://github.com/RyanNXZ9/kore/releases/download/$Tag/$ZipName"
+  url     = "$RepoUrl/releases/download/$Tag/$AssetName"
   sha256  = $Sha
   notes   = $Notes
 }

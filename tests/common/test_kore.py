@@ -217,6 +217,23 @@ def test_settings_and_legacy_egress_migration(tmp_path: Path, monkeypatch: pytes
     assert migrated["mode"] == "tor"
 
 
+def test_settings_preserve_unknown_keys_on_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sf = tmp_path / "settings.json"
+    monkeypatch.setattr(kore_common, "SETTINGS_FILE", sf)
+    sf.write_text(json.dumps({"plugin_x": {"a": 1}, "kore_wordmark": False}), encoding="utf-8")
+
+    saved = kore_common.save_settings({"lite_mode": True})
+
+    # Contrato público continua só com chaves conhecidas...
+    assert saved["lite_mode"] is True
+    assert "plugin_x" not in saved
+    # ...mas o arquivo preserva o que não é do Kore (plugins/versões futuras).
+    raw = json.loads(sf.read_text(encoding="utf-8"))
+    assert raw["plugin_x"] == {"a": 1}
+    assert raw["kore_wordmark"] is False
+    assert raw["lite_mode"] is True
+
+
 def test_log_rotation_and_level_filter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     log_p = tmp_path / "daemon.log"
     monkeypatch.setattr(kore_common, "LOG_MAX_BYTES", 512)

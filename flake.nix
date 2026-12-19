@@ -156,7 +156,7 @@
 
           kore = pkgs.stdenvNoCC.mkDerivation {
             pname = "kore";
-            version = "1.0.15";
+            version = "1.0.19";
             src = koreSrc;
             dontBuild = true;
 
@@ -173,9 +173,8 @@
               cp ${./assets/usque} $out/share/kore/assets/usque
               cp ${./assets/usque-linux.sha256} $out/share/kore/assets/usque-linux.sha256
               chmod +x $out/share/kore/assets/usque
-              cp ${./kore_shim/package.json} $out/lib/kore-shim/package.json
               substitute ${./kore_shim/package.json} $out/lib/kore-shim/package.json \
-                --subst-var-by version "1.0.15"
+                --subst-var-by version "1.0.19"
               cp ${./kore_shim/main.js} $out/lib/kore-shim/main.js
               cp ${./src/kore_loader.js} $out/lib/kore-shim/loader.js
 

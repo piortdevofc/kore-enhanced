@@ -1,0 +1,8 @@
+# Prune para buscas (rg/grep) dentro do monorepo: sem isso a arvore de
+# node_modules (~98 mil arquivos) e varrida inteira e a busca estoura o timeout.
+node_modules/
+dist/
+dist-kore/
+.turbo/
+.next/
+packages/desktop/resources/workflows/engine.zip

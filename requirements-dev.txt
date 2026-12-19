@@ -1,0 +1,2 @@
+# dependencias de teste (runtime/build ficam em requirements.txt)
+pytest>=8,<9

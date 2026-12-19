@@ -16,14 +16,17 @@ if str(SRC_DIR) not in sys.path:
 
 @pytest.fixture(autouse=True)
 def _embedded_warp_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Estes testes simulam o fluxo clássico com warp-cli; não usar o backend embutido do perfil.
+    """Estes testes simulam o fluxo clássico com warp-cli; não usar backends alternativos.
 
-    Sem esta fixture o estado real do daemon (warp_backend=embedded, relay pronto)
+    Sem esta fixture o estado real do daemon (warp_backend=embedded/aether, relay pronto)
     intercepta a rotação de forma dependente da ordem dos testes.
     """
+    import warp_aether
     import warp_embedded
 
     monkeypatch.setattr(warp_embedded, "ready_for_egress", lambda: False)
+    monkeypatch.setattr(warp_embedded, "_resolve_backend", lambda: ("", ""))
+    monkeypatch.setattr(warp_aether, "enabled", lambda: False)
 
 
 def _make_opencode_db(db_path: Path, rows: list[tuple[str, str, int, str]]) -> None:

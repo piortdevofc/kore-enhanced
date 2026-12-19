@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "integration: depende de rede, bun, node ou bwrap reais",
+]

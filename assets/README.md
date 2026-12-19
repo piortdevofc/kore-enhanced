@@ -5,6 +5,7 @@
 - `usque*`: WARP binaries and checksums. These stay at the top level because
   the application resolves them at these paths; Linux and Windows binaries are
   different platform artifacts, not duplicate files.
+- `kore-bridge.exe`: gerado no build, não versionado (veja abaixo).
 
 The build derives the AppImage PNG from `branding/app.ico`.
 
