@@ -337,6 +337,7 @@ export const make = Effect.gen(function* () {
         const retry =
           llmFailure &&
           llmError &&
+          input.interruption?.() !== "shutdown" &&
           llmFailure.details.kind !== "context-overflow" &&
           llmFailure.details.kind !== "payload-too-large" &&
           llmFailure.details.kind !== "media-limit"

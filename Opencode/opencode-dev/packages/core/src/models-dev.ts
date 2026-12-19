@@ -859,7 +859,7 @@ export const layer = (options?: Options) =>
         const value = yield* kv.get(key)
         if (value === undefined) return
         const cached = Schema.decodeUnknownOption(Cache)(value)
-        if (Option.isNone(cached) || cached.value.version !== app.version) {
+        if (Option.isNone(cached)) {
           yield* evictCache()
           return
         }
@@ -1015,7 +1015,15 @@ export const layer = (options?: Options) =>
       })
 
       if (fetch && !process.argv.includes("--get-yargs-completions"))
-        yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced(ttl)), Effect.ignore))
+        // Primeiro refresh só depois do TTL: evitar o pico de CPU (~20 s normalizando o
+        // catálogo inteiro) competindo com a abertura do app; o snapshot empacotado cobre o boot.
+        yield* Effect.forkScoped(
+          Effect.sleep(ttl).pipe(
+            Effect.andThen(refresh()),
+            Effect.repeat(Schedule.spaced(ttl)),
+            Effect.ignore,
+          ),
+        )
 
       return Service.of({ get, refresh })
     }),
