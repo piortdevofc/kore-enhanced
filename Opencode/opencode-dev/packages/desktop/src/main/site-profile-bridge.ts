@@ -146,11 +146,23 @@ export async function fetchSessionUser(): Promise<{ id: string; username?: strin
   }
 }
 
+function absoluteMediaUrl(value?: string | null): string {
+  const url = String(value || "").trim()
+  if (!url) return ""
+  if (/^(https?:|data:)/i.test(url)) return url
+  try {
+    return new URL(url, SITE_ORIGIN).toString()
+  } catch {
+    return ""
+  }
+}
+
 async function fetchPublicProfile(profileId: string): Promise<KoreSiteProfilePayload> {
   const sess = getSiteSession()
   const res = await sess.fetch(`${SITE_ORIGIN}/api/profiles/${encodeURIComponent(profileId)}`, {
     method: "GET",
     cache: "no-store",
+    signal: AbortSignal.timeout(8000),
   })
   const text = await res.text()
   let parsed: unknown = null
@@ -169,7 +181,12 @@ async function fetchPublicProfile(profileId: string): Promise<KoreSiteProfilePay
   if (!parsed || typeof parsed !== "object" || !("profile" in parsed)) {
     throw new Error("Resposta inválida do servidor de perfis da Kore.")
   }
-  return parsed as KoreSiteProfilePayload
+  // A API devolve mídia como caminho relativo (/api/media/...): resolve contra a origem do site
+  // aqui, na fronteira que conhece a origem, para todo consumidor receber URL absoluta.
+  const payload = parsed as KoreSiteProfilePayload
+  payload.profile.avatar = absoluteMediaUrl(payload.profile.avatar)
+  if (payload.profile.banner) payload.profile.banner = absoluteMediaUrl(payload.profile.banner)
+  return payload
 }
 
 async function getCurrentStatus(): Promise<KoreSiteProfileSnapshot> {

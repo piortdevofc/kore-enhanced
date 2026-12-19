@@ -500,6 +500,9 @@ export default function Page() {
                     class="kore-site-banner-img"
                     src={data().profile.banner!}
                     alt={`Banner de ${data().profile.name}`}
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none"
+                    }}
                   />
                 </Show>
                 <div class="kore-site-banner-fade" />
@@ -511,6 +514,9 @@ export default function Page() {
                     class="kore-site-avatar"
                     src={data().profile.avatar}
                     alt={`Avatar de ${data().profile.name}`}
+                    onError={(e) => {
+                      e.currentTarget.style.visibility = "hidden"
+                    }}
                   />
                   <span class="kore-profile-status-dot" data-online={site().authenticated} />
                 </div>
