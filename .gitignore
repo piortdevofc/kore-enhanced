@@ -1,0 +1,24 @@
+﻿# dependencies
+**/node_modules/
+
+# saidas de build (o usuario pediu tudo menos dist)
+/dist/
+**/dist/
+**/dist-kore/
+/build/
+**/build/pyinstaller/
+**/.turbo/
+**/.next/
+**/coverage/
+
+# caches python
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+
+# logs e estado local
+*.log
+**/*.log
+
+# binario acima do limite de 100 MB por arquivo do GitHub
+Opencode/opencode-dev/packages/desktop/resources/workflows/engine.zip
