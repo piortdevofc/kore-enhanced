@@ -870,4 +870,4 @@ def restore_original() -> tuple[bool, str]:
         PATCH_STATE_FILE.unlink(missing_ok=True)
         return True, "Hook do Kore removido do OpenCode Desktop."
     except Exception as exc:
-        retur
+        return False, f"Não foi possível restaurar o app.asar: {exc}"

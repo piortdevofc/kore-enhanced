@@ -852,4 +852,4 @@ if __name__ == "__main__":
     if "--exit" in sys.argv:
         for it in detect(with_icons=False):
             if it["connected"]:
-                print(it["id"], "exit IP:", vpn_exit_ip(i
+                print(it["id"], "exit IP:", vpn_exit_ip(it["id"]))
