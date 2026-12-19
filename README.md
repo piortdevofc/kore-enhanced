@@ -37,7 +37,7 @@ Para PCs fracos, sem perder a animação de "trabalhando":
 - `lite_mode` integrado ao `DEFAULT_SETTINGS`, com switch na aba Configurações do painel.
 
 ### 6. Testes
-- Suíte Python: 150 testes passando.
+- Suíte Python (pytest) em `tests/common`, `tests/windows` e `tests/linux`.
 - 3 testes desatualizados corrigidos para o contrato atual.
 - 1 caso documentado como obsoleto (request de plano vazio: 106 s → 503 por retries esgotados com upstream inalcançável).
 
@@ -55,10 +55,10 @@ Pré-requisitos:
 2. Registre cada uma em `%LOCALAPPDATA%\Kore\plugins\_installed.json` (ou use a aba Plugins do painel Kore).
 3. O Kore recarrega o bundle de plugins a cada ~3,5 s - não precisa reiniciar.
 
-### Daemon (`KoreEngine.exe`)
+### Daemon (`dist\KoreEngine.exe`)
 1. Valide o binário em uma porta de teste antes de qualquer troca.
 2. Feche o Kore Desktop (o `app.asar` fica bloqueado com ele aberto).
-3. Substitua o binário da instalação usando o backup validado (`%LOCALAPPDATA%\Kore\backups\...` com `restore.ps1` para rollback).
+3. Substitua o binário implantado (`%LOCALAPPDATA%\Programs\Kore\resources\kore\Kore.exe` e `%LOCALAPPDATA%\Kore\Kore.exe`, hoje SHA-256 `CB20B055...34EF`) pelo `dist\KoreEngine.exe` validado, conferindo `Get-FileHash -Algorithm SHA256` antes e depois. Rollback: `%LOCALAPPDATA%\Kore\backups\<timestamp>\restore.ps1`.
 
 ### Configuração de subagentes
 Em `~/.config/opencode/opencode.json`, mantenha os subagentes em um modelo com cota e a cadeia de fallback:
@@ -85,7 +85,7 @@ Requer `bun install` no monorepo, `assets\usque.exe`, `assets\aether.exe` e `Ope
 
 ## Observações sobre este repositório
 
-- `dist/`, `node_modules/`, `build/`, caches, `__pycache__` e logs não são versionados.
+- `dist/`, `node_modules/`, `build/`, caches, `__pycache__` e logs não são versionados (podem existir no diretório local após build/instalação).
 - `engine.zip` (353 MB, acima do limite de 100 MB por arquivo do GitHub) não é versionado - copie de uma instalação do Kore para `Opencode\opencode-dev\packages\desktop\resources\workflows\` antes de rebuildar o desktop.
 - `README-UPSTREAM.md` é o README original do projeto Kore.
 
